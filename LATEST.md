@@ -8,7 +8,7 @@
 
 # oci-germination — latest published artifacts
 
-The active **CKP v3.12** wave: the `ociger-ck-allinone` all-in-one and the `ociger-pg18-pgrdf-pgck-nats-micro` base it builds `FROM`. The image ships both the v3.11 and v3.12 FINAL ontology trees; `ckp.boot()` grounds on the v3.12 root, while `init.sql`'s two module Adoptions still cite the v3.11 `wave`/`lexicon` modules (v3.12 ships no `lexicon`). Beside them, `ociger-pg18-pgrdf-console`: PostgreSQL 18 with pgRDF and the pgRDF console in one container, with no CKP parts. All PostgreSQL 18 / trixie, multi-arch (`linux/amd64` + `linux/arm64`), anonymous public pull. This file tracks the attested head of each. The retired pg17 + core-pg17 matrix (frozen at the pg18 move — pgRDF/pgCK are pg18-only) stays published on GHCR but is no longer tracked here; see the [Repo packages view](https://github.com/orgs/sporaxis-com/packages?repo_name=oci-germination).
+The active **CKP v3.12** wave: the `ociger-ck-allinone` all-in-one and the `ociger-pg18-pgrdf-pgck-nats-micro` base it builds `FROM`. The image ships both the v3.11 and v3.12 FINAL ontology trees; `ckp.boot()` grounds on the v3.12 root, while `init.sql`'s two module Adoptions still cite the v3.11 `wave`/`lexicon` modules (v3.12 ships no `lexicon`). Both PostgreSQL 18 / trixie, multi-arch (`linux/amd64` + `linux/arm64`), anonymous public pull. This file tracks the attested head of each. The retired pg17 + core-pg17 matrix (frozen at the pg18 move — pgRDF/pgCK are pg18-only) stays published on GHCR but is no longer tracked here; see the [Repo packages view](https://github.com/orgs/sporaxis-com/packages?repo_name=oci-germination).
 
 > **Policy.** Per [`PROVENANCE.md`](./PROVENANCE.md) Rule 2, only bundle releases that pass `gh attestation verify` for their published digest are advertised here.
 
@@ -81,38 +81,6 @@ PostgreSQL 18 (trixie, glibc 2.41) + pgRDF + pgCK (`-nats` build) + NATS (4222) 
 | `pgrdf.version()` | native | `0.6.41` | `self-report` | `—` | ? unprobed |
 | `pgck` | extension | `0.4.112` | `CREATE EXTENSION` | `—` | ? unprobed |
 | `pgck.version()` | native | `0.4.112` | `self-report` | `—` | ? unprobed |
-
-## ociger-pg18-pgrdf-console — `v0.1.0`
-
-PostgreSQL 18 (trixie) + pgRDF + the pgRDF console, in one container and nothing else: no pgCK, no NATS. `docker run -d -p 127.0.0.1:3303:3303 ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console` gives the console at `http://localhost:3303`, already connected to the database, and the same data for agents at `/mcp` (Model Context Protocol, streamable HTTP). Read-only by default: the console connects as its own role, which holds no write privilege on any pgRDF table. PostgreSQL trusts callers inside the container and requires a password from outside it; none is baked in. The console is added as its own layer, byte for byte as its attested image ships it. Scratch base; a small in-tree supervisor is PID 1, PostgreSQL runs as uid 999 and the console as uid 65532.
-
-| arch  | Platform digest                                                            | Created (UTC)       |
-|-------|----------------------------------------------------------------------------|---------------------|
-| amd64 | `sha256:5e9bd5479e066a18bef7a69c4475e9f4d5e2ec67ef406861d3be40117a6391cc`  | 2026-12-23 12:13:31 |
-| arm64 | `sha256:9e3c2e42931b66749263c65ed29c23c3964576f6a1b4973de94bab5e76fabfd3`  | 2026-12-23 12:13:31 |
-
-|                    |                                                                          |
-|--------------------|--------------------------------------------------------------------------|
-| Pull URI           | `ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console:v0.1.0`                                                            |
-| Also tagged        | `latest`                                                                  |
-| Index digest       | `sha256:bd18bf34c0a18d20056434951627dcbe787f5d86093f54e005b1a5909ed041d7`                                                         |
-| Role               | `prod`                                                                |
-| Production use     | Production-ready                                                              |
-| Attestation        | SLSA Build Provenance v1 ✓ verified via `gh attestation verify`           |
-| Source bundle      | [`bundles/bundle-pg18-pgrdf-console/`](./bundles/bundle-pg18-pgrdf-console/)                                          |
-| Repo packages view | https://github.com/orgs/sporaxis-com/packages/container/package/ociger-pg18-pgrdf-console |
-
-**Version composition** — expected layer map (bundle.yaml); live confirmation re-attaches on the next gated build for this digest.
-
-| Layer | Kind | Expected | Mapping | Confirmed (real) | Verdict |
-|-------|------|----------|---------|------------------|---------|
-| `base image` | base | `postgres:18.7-trixie` | `FROM` | gate-before-push | ✓ gated |
-| `postgresql` | engine | `18` | `server` | `—` | ? unprobed |
-| `pgrdf` | extension | `0.6.44` | `CREATE EXTENSION` | `—` | ? unprobed |
-| `pgrdf.version()` | native | `0.6.44` | `self-report` | `—` | ? unprobed |
-| `pgrdf-console` | component | `0.5.4` | `/usr/local/bin/pgrdf-console` | gate-before-push | ✓ gated |
-| `ociger-pg-launcher` | component | `in-tree` | `—` | gate-before-push | ✓ gated |
-| `ociger-supervisor` | component | `in-tree` | `—` | gate-before-push | ✓ gated |
 
 ## Pin policy
 
