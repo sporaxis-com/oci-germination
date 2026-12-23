@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # check-versions.sh — drift gate against versions.yaml (the single source of truth).
 #
-# Scans every bundle Dockerfile for its pgRDF / pgCK / cklib / pgRDF-console
-# pin and reports whether it matches the canonical version in versions.yaml.
-# Exits non-zero if any non-frozen bundle drifts — wire it into CI so the
-# matrix can never silently rot again.
+# Scans every bundle Dockerfile for its pgRDF / pgCK / cklib pin and reports
+# whether it matches the canonical version in versions.yaml. Exits non-zero if
+# any non-frozen bundle drifts — wire it into CI so the matrix can never
+# silently rot again.
 #
 # Usage:  scripts/check-versions.sh            # report + gate
 #         scripts/check-versions.sh --report   # report only, always exit 0
@@ -35,36 +35,14 @@ yaml_ver() {
 WANT_PGRDF="$(val pgrdf)"
 WANT_PGCK="$(val pgck)"
 WANT_CKLIB="$(val cklib)"
-# The pgRDF console is consumed as an IMAGE and pinned twice: a tag for the
-# reader and an index digest for the build. Both halves are compared below.
-WANT_CONSOLE="$(val pgrdf_console)"
-WANT_CONSOLE_DIGEST="$(val pgrdf_console_digest)"
-
-# `ahead:` — a bundle declared AHEAD of a canonical pin, with the exact version
-# it carries (versions.yaml explains each entry). It is the opposite of
-# `frozen:` and it is never a skip: the bundle is compared with the value
-# written there. The entry fails this gate the moment the canonical pin reaches
-# it (delete it then), when it is not newer than the canonical pin, or when it
-# names a bundle that does not exist — so it cannot outlive its reason.
-ahead_val() {
-  awk -v b="$1" -v k="$2" '
-    /^ahead:/ { f = 1; next }
-    f && /^[a-zA-Z]/ { f = 0 }
-    f && /^  [a-zA-Z0-9]/ { cur = $1; sub(/:.*$/, "", cur); next }
-    f && cur == b && $1 == k ":" { if (match($0, /"[^"]+"/)) print substr($0, RSTART + 1, RLENGTH - 2); exit }
-  ' versions.yaml
-}
-ahead_bundles=$(awk '/^ahead:/{f=1;next} f&&/^[a-zA-Z]/{f=0} f&&/^  [a-zA-Z0-9]/{gsub(/:.*/,"");gsub(/ /,"");print}' versions.yaml)
-# True when $1 is a strictly newer version than $2.
-newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ]; }
 
 # Frozen bundles (skip drift-failure): everything indented under `frozen:`.
 frozen_list=$(awk '/^frozen:/{f=1;next} f&&/^[a-zA-Z]/{f=0} f&&/^  [a-zA-Z]/{gsub(/:.*/,"");gsub(/ /,"");print}' versions.yaml)
 is_frozen() { echo "$frozen_list" | grep -qx "$1"; }
 
-echo "── canonical (versions.yaml): pgrdf=$WANT_PGRDF pgck=$WANT_PGCK cklib=$WANT_CKLIB console=${WANT_CONSOLE:-—} ──"
-printf '%-40s %-12s %-12s %-10s %-10s %-12s %s\n' "bundle" "pgrdf" "pgck" "cklib" "console" "bundle.yaml" "status"
-printf '%-40s %-12s %-12s %-10s %-10s %-12s %s\n' "──────" "─────" "────" "─────" "───────" "───────────" "──────"
+echo "── canonical (versions.yaml): pgrdf=$WANT_PGRDF pgck=$WANT_PGCK cklib=$WANT_CKLIB ──"
+printf '%-40s %-12s %-12s %-10s %-12s %s\n' "bundle" "pgrdf" "pgck" "cklib" "bundle.yaml" "status"
+printf '%-40s %-12s %-12s %-10s %-12s %s\n' "──────" "─────" "────" "─────" "───────────" "──────"
 
 # ── PROSE GATE ───────────────────────────────────────────────────────────────
 # A bundle.yaml `description` is PUBLISHED — version_composition.py and
@@ -108,61 +86,6 @@ for df in bundles/*/Dockerfile; do
   got_pgck=$(grep -oE 'pgck:[0-9.]+' "$df" | head -1 | cut -d: -f2)
   got_cklib=$(grep -oE 'ck-lib-js:[0-9.]+' "$df" | head -1 | cut -d: -f2)
 
-  mismatch=0
-
-  # A Dockerfile may name pgRDF's bundle more than once (one reference per
-  # architecture). The column above shows the first; they must all agree, or
-  # the gate would be reading one architecture and building two.
-  pgrdf_versions=$(grep -oE 'pgrdf-bundle:[0-9]+\.[0-9]+\.[0-9]+' "$df" | sort -u | wc -l | tr -d ' ')
-  if [ "$pgrdf_versions" -gt 1 ]; then
-    mismatch=1
-    details="${details}    ${bundle}: Dockerfile names ${pgrdf_versions} different pgrdf-bundle versions\n"
-  fi
-
-  # pgRDF as THIS bundle is held to it: the canonical pin, unless versions.yaml
-  # declares the bundle ahead of it (see ahead_val above).
-  want_pgrdf="$WANT_PGRDF"
-  ahead_note=""
-  ahead_pgrdf="$(ahead_val "$bundle" carries_pgrdf)"
-  if [ -n "$ahead_pgrdf" ]; then
-    if [ "$ahead_pgrdf" = "$WANT_PGRDF" ]; then
-      mismatch=1
-      details="${details}    ${bundle}: versions.yaml \`ahead:\` still lists pgrdf ${ahead_pgrdf}, which IS the canonical pin now — delete the entry\n"
-    elif ! newer "$ahead_pgrdf" "$WANT_PGRDF"; then
-      mismatch=1
-      details="${details}    ${bundle}: versions.yaml \`ahead:\` lists pgrdf ${ahead_pgrdf}, which is OLDER than the canonical ${WANT_PGRDF} — \`ahead:\` is for a newer version only\n"
-    else
-      want_pgrdf="$ahead_pgrdf"
-      ahead_note=" (ahead: pgrdf ${ahead_pgrdf} > canonical ${WANT_PGRDF})"
-      [ -n "$got_pgrdf" ] || { mismatch=1; details="${details}    ${bundle}: declared ahead on pgrdf, but its Dockerfile pins no pgrdf-bundle\n"; }
-    fi
-  fi
-
-  # The console: a bundle whose Dockerfile consumes it MUST pin
-  # ghcr.io/styk-tv/pgrdf-console:<version>@sha256:<index digest>, and both
-  # halves must equal versions.yaml. No escape hatch: a console consumed by a
-  # bare tag, or with no default at all, is a pin nothing can compare.
-  got_console=""
-  if grep -qE 'pgrdf-console|PGRDF_CONSOLE_IMAGE' "$df"; then
-    console_ref=$(grep -oE 'ghcr\.io/styk-tv/pgrdf-console:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}' "$df" | head -1)
-    if [ -z "$console_ref" ]; then
-      got_console="UNPINNED"
-      mismatch=1
-      details="${details}    ${bundle}: Dockerfile consumes the pgRDF console but pins no ghcr.io/styk-tv/pgrdf-console:<version>@sha256:<digest>\n"
-    else
-      got_console="${console_ref#*pgrdf-console:}"; got_console="${got_console%%@*}"
-      got_console_digest="${console_ref##*@}"
-      if [ "$got_console" != "$WANT_CONSOLE" ]; then
-        mismatch=1
-        details="${details}    ${bundle}: Dockerfile pins console ${got_console}, versions.yaml says ${WANT_CONSOLE:-<nothing>}\n"
-      fi
-      if [ -z "$WANT_CONSOLE_DIGEST" ] || [ "$got_console_digest" != "$WANT_CONSOLE_DIGEST" ]; then
-        mismatch=1
-        details="${details}    ${bundle}: Dockerfile pins console digest ${got_console_digest}, versions.yaml pgrdf_console_digest says ${WANT_CONSOLE_DIGEST:-<nothing>}\n"
-      fi
-    fi
-  fi
-
   # The declared half — what bundle.yaml SAYS this bundle contains.
   yml="$dir/bundle.yaml"
   ymismatch=0
@@ -171,12 +94,7 @@ for df in bundles/*/Dockerfile; do
     y_pgrdf=$(yaml_ver "$yml" pgrdf)
     y_pgck=$(yaml_ver "$yml" pgck)
     y_cklib=$(yaml_ver "$yml" cklib)
-    y_console=$(yaml_ver "$yml" pgrdf-console)
-    if [ -n "$got_console" ] && [ -z "$y_console" ]; then
-      ymismatch=1
-      details="${details}    ${bundle}: Dockerfile consumes the pgRDF console but bundle.yaml declares no components.pgrdf-console.version\n"
-    fi
-    for pair in "pgrdf:$y_pgrdf:$want_pgrdf" "pgck:$y_pgck:$WANT_PGCK" "cklib:$y_cklib:$WANT_CKLIB" "pgrdf-console:$y_console:$WANT_CONSOLE"; do
+    for pair in "pgrdf:$y_pgrdf:$WANT_PGRDF" "pgck:$y_pgck:$WANT_PGCK" "cklib:$y_cklib:$WANT_CKLIB"; do
       n="${pair%%:*}"; rest="${pair#*:}"; got="${rest%%:*}"; want="${rest##*:}"
       if [ -n "$got" ] && [ "$got" != "$want" ]; then
         ymismatch=1
@@ -186,8 +104,9 @@ for df in bundles/*/Dockerfile; do
     [ "$ymismatch" = 1 ] && ystatus="DRIFT" || ystatus="ok"
   fi
 
-  status="ok${ahead_note}"
-  [ -n "$got_pgrdf" ] && [ "$got_pgrdf" != "$want_pgrdf" ] && mismatch=1
+  status="ok"
+  mismatch=0
+  [ -n "$got_pgrdf" ] && [ "$got_pgrdf" != "$WANT_PGRDF" ] && mismatch=1
   [ -n "$got_pgck" ]  && [ "$got_pgck"  != "$WANT_PGCK"  ] && mismatch=1
   [ -n "$got_cklib" ] && [ "$got_cklib" != "$WANT_CKLIB" ] && mismatch=1
   [ "$ymismatch" = 1 ] && mismatch=1
@@ -198,21 +117,13 @@ for df in bundles/*/Dockerfile; do
     status="DRIFT"
     drift=$((drift+1))
   fi
-  printf '%-40s %-12s %-12s %-10s %-10s %-12s %s\n' \
-    "$bundle" "${got_pgrdf:-—}" "${got_pgck:-—}" "${got_cklib:-—}" "${got_console:-—}" "$ystatus" "$status"
-done
-
-# An `ahead:` entry that names no bundle would be compared with nothing.
-for b in $ahead_bundles; do
-  if [ ! -f "bundles/bundle-$b/Dockerfile" ] && [ ! -f "bundles/$b/Dockerfile" ]; then
-    drift=$((drift+1))
-    details="${details}    versions.yaml \`ahead:\` names '${b}', which is not a bundle in this repo\n"
-  fi
+  printf '%-40s %-12s %-12s %-10s %-12s %s\n' \
+    "$bundle" "${got_pgrdf:-—}" "${got_pgck:-—}" "${got_cklib:-—}" "$ystatus" "$status"
 done
 
 if [ -n "$details" ]; then
   echo ""
-  echo "  mismatches:"
+  echo "  declared-vs-canonical mismatches (bundle.yaml):"
   printf "%b" "$details"
 fi
 

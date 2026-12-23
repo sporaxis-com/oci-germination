@@ -57,18 +57,6 @@ bash scripts/build-pg18-pgrdf-pgck-nats-micro.sh
 step "smoke base micro"
 bash scripts/smoke-pg18-pgrdf-pgck-nats-micro.sh
 
-step "upstream pins of pg18-pgrdf-console (attestations, one release on both arches)"
-bash scripts/verify-upstream-pg18-pgrdf-console.sh
-
-step "build pg18-pgrdf-console"
-bash scripts/build-pg18-pgrdf-console.sh
-
-step "smoke pg18-pgrdf-console"
-# The byte-for-byte comparison of the bundled console binary needs the console
-# image for THIS machine's architecture; the index digest resolves to it.
-OCIGER_PGRDF_CONSOLE_REF="ghcr.io/styk-tv/pgrdf-console@$(grep -E '^[[:space:]]*pgrdf_console_digest:' versions.yaml | sed -E 's/^[^"]*"([^"]+)".*/\1/')" \
-  bash scripts/smoke-pg18-pgrdf-console.sh
-
 step "retag base for the bundle FROM (local tag only — never pushed by this script)"
 BASE_VER="$(grep -E '^  pg18-pgrdf-pgck-nats-micro:' versions.yaml | sed -E 's/^[^"]*"([^"]+)".*/\1/')"
 docker tag ociger-pg18-pgrdf-pgck-nats-micro:local \

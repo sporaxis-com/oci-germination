@@ -92,7 +92,6 @@ The active **CKP v3.9 / pg18** wave (the retired pg17 + core-pg17 matrix stays p
 |---|---|---|
 | `ghcr.io/sporaxis-com/ociger-ck-allinone:<ver>` | `Build OCI Bundles` (`build-bundles.yml`) on a `release-ck-allinone-v*` tag — Python-free + smoke (incl. the ⑧ privilege gate) + verify-callout + cross-arch parity gate all pass **before** push+attest (see "What CI enforces" above) | **[SLSA Build Provenance v1](https://slsa.dev/spec/v1.0/provenance)** (live) via [`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance) — `gh attestation verify oci://…:<ver> --repo sporaxis-com/oci-germination` returns 0 |
 | `ghcr.io/sporaxis-com/ociger-pg18-pgrdf-pgck-nats-micro:<ver>` | `pg18-pgrdf-pgck-nats-micro-release.yml` on a `pg18-pgrdf-pgck-nats-micro-v*` tag (both arches built on trixie + boot smoke, then attest) | **SLSA Build Provenance v1** (live) |
-| `ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console:<ver>` | `pg18-pgrdf-console-release.yml` on a `pg18-pgrdf-console-v*` tag. Before any build: every pin against `versions.yaml`, and `gh attestation verify` on pgRDF's bundle and on the console image (index and each architecture). Then a native build + smoke on amd64 and on arm64; both architectures pushed **by digest, with no tag**; each published architecture compared file by file with the image that was smoked; attest; only then do the version tag and `latest` move. Last, the tagged image is pulled with no credentials on both architectures and smoked again | **SLSA Build Provenance v1** (live) |
 | `LATEST.md` at the repo root | `update-latest-md.yml` on a successful `workflow_run` of the above | Refuses to advance unless `gh attestation verify` accepts every digest it advertises |
 
 If `gh attestation verify` rejects an artifact, `LATEST.md` stays where it was. That's how a workstation push (or a burned tag whose gate failed before attest) gets caught — it cannot produce a valid GitHub-issued OIDC attestation.
@@ -165,7 +164,6 @@ Every gate below runs **before** SLSA attestation; a failure at any gate skips a
 |---|---|
 | `ck-allinone` | `release-ck-allinone-v*` |
 | `pg18-pgrdf-pgck-nats-micro` (base) | `pg18-pgrdf-pgck-nats-micro-v*` |
-| `pg18-pgrdf-console` | `pg18-pgrdf-console-v*` (3-number only; must equal `version:` in its `bundle.yaml`) |
 
 > The retired pg17 + core-pg17 matrix (`release-pg17-*`, `release-core-pg17-*`) is **frozen** — pgRDF/pgCK are pg18-only from 0.6.20 / 0.4.x (og#9). Those tag prefixes still resolve to their last attested images on GHCR but are no longer cut. See `versions.yaml` `frozen:`.
 

@@ -6,9 +6,9 @@ Release history for the two bundles this repo currently cuts under the
 - `ociger-ck-allinone` — the consumer-facing all-in-one (`ghcr.io/sporaxis-com/ociger-ck-allinone`)
 - `ociger-pg18-pgrdf-pgck-nats-micro` — the pg base it consumes (`ghcr.io/sporaxis-com/ociger-pg18-pgrdf-pgck-nats-micro`); pg17 retired at the pg18 move (og#9)
 
-and for one bundle outside that track:
+and for one bundle outside that track, retired on 2026-12-23:
 
-- `ociger-pg18-pgrdf-console` — PostgreSQL 18 + pgRDF + the pgRDF console, no CKP parts (`ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console`)
+- `ociger-pg18-pgrdf-console` — PostgreSQL 18 + pgRDF + the pgRDF console, no CKP parts (`ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console`). Its successor is `ghcr.io/styk-tv/pgrdf`, released from [`styk-tv/pgrdf-pkg`](https://github.com/styk-tv/pgrdf-pkg).
 
 ## Format
 
@@ -258,7 +258,13 @@ v0.7.0 … v0.7.7 + the v0.6.x line predate this changelog. See `git tag` histor
 
 ## ociger-pg18-pgrdf-console
 
-*PostgreSQL 18 + pgRDF + the pgRDF console in one image (`ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console`). Not on the CKP wave: no pgCK, no NATS. Released by its own workflow, `pg18-pgrdf-console-release.yml`, on a `pg18-pgrdf-console-vX.Y.Z` tag.*
+*PostgreSQL 18 + pgRDF + the pgRDF console in one image (`ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console`). Not on the CKP wave: no pgCK, no NATS. **Retired**: one release, `v0.1.0`, cut by its own workflow on a `pg18-pgrdf-console-vX.Y.Z` tag; the workflow left this repo with the bundle.*
+
+### RETIRED — 2026-12-23 — superseded by `ghcr.io/styk-tv/pgrdf`
+- **What moved.** pgRDF with its console is now released from [`styk-tv/pgrdf-pkg`](https://github.com/styk-tv/pgrdf-pkg) as `ghcr.io/styk-tv/pgrdf`, with `ghcr.io/styk-tv/pgrdf-core` beside it for the database alone. Both are versioned after pgRDF (`v0.6.44` first) and published from the account pgRDF and the console are published from. The composition and the release gates are the ones described under v0.1.0 below.
+- **What was removed here.** The bundle's source, its release workflow and its scripts; the supervisor profile and the two launcher settings added for it (`OCIGER_POSTGRES_PASSWORD`, `OCIGER_PG_HBA_REMOTE`); the console pins and the `ahead:` key in `versions.yaml`, with the checks that read them. The launcher, the supervisor and the drift gate are back to the source base v0.2.14 and ck-allinone v0.7.46 were cut from, line for line.
+- **What stays.** `ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console:v0.1.0` remains published and attested; it gets no further releases. Its git tag, its GitHub Release and the entry below remain as the record.
+- **If you run v0.1.0.** In the successor two settings carry the official PostgreSQL image's names: `OCIGER_POSTGRES_PASSWORD` is `POSTGRES_PASSWORD`, and `OCIGER_PG_HBA_REMOTE` is `POSTGRES_HOST_AUTH_METHOD`. The console's own settings are unchanged. Moving an existing data volume from v0.1.0 to the successor was not tested.
 
 ### v0.1.0 — 2026-12-23 — first release: pgRDF 0.6.44 + the pgRDF console 0.5.4 on PostgreSQL 18.7
 - **Tried:** one `docker run` that gives the pgRDF console (its UI, `/api` and `/mcp` on port 3303) already connected to a PostgreSQL 18.7 with pgRDF 0.6.44, pulled with no login. Three upstream artifacts, each added as a layer and none compiled here: the official `postgres:18.7-trixie`, pgRDF's attested bundle, and the console from its own attested image `ghcr.io/styk-tv/pgrdf-console:0.5.4`, pinned by index digest `sha256:fca753b091d8c306510560737b9b81277a5a53c14e01d7771794d609dda0c57d`, as its own layer and byte for byte as that image ships it. `ociger-supervisor` gains a `pgrdf-console` profile (PostgreSQL as uid 999, the console as uid 65532; when either exits the other is stopped and the container exits with that status). The launcher gains `OCIGER_PG_HBA_REMOTE` and `OCIGER_POSTGRES_PASSWORD`; unset, every existing bundle behaves exactly as before.

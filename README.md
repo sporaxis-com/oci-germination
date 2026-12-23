@@ -13,7 +13,7 @@ The repo is a **layer-addition shop, not a compile shop**: pg base + extensions 
 
 > **New here?** → **[GETTING-STARTED.md](./GETTING-STARTED.md)** is the adopter on-ramp: one `docker run`, the hello-kernel journey, and how a game / experiment / software project maps onto the substrate. The journey is runnable — [`examples/hello-kernel/`](./examples/hello-kernel/).
 
-> **Only want pgRDF, with a web console and MCP?** → [**pgRDF with its console: one docker run**](#pgrdf-with-its-console-one-docker-run). One image, one command, no CKP parts.
+> **Only want pgRDF, with or without its web console and MCP?** → [`ghcr.io/styk-tv/pgrdf` and `ghcr.io/styk-tv/pgrdf-core`](https://github.com/styk-tv/pgrdf-pkg): one `docker run`, no CKP parts. They replace this repo's `ociger-pg18-pgrdf-console`, retired on 2026-12-23.
 
 > **Auditing the supply chain?** → jump to [**The fleet as a typed composition**](#the-fleet-as-a-typed-composition) and [**Attestation — what is proven, and how**](#attestation--what-is-proven-and-how). Every artifact in every image is classified, versioned, sourced, and its attestation method is named — including the one component we *cannot* attest yet, declared plainly.
 
@@ -37,7 +37,7 @@ We don't describe these images as "a Dockerfile that COPYs some stuff." Every ar
 
 | Ontology class | What it is | In this fleet |
 |---|---|---|
-| `oci:FleetImage` | an image **we** publish (owns a version + GHCR tag + its own attestation) | 13 published · **2 on the active wave**, plus the pgRDF console image |
+| `oci:FleetImage` | an image **we** publish (owns a version + GHCR tag + its own attestation) | 13 published · **2 on the active wave** |
 | `oci:UpstreamImage` | an image we **consume**, never publish | 3 |
 | `ext:DBExtension` | a Postgres extension (`.so` + `.control` + `.sql`) | 3 |
 | `bin:StaticArtifact` | a binary / library / static asset, built in-tree or copied from upstream | 4 |
@@ -82,19 +82,19 @@ Since v0.7.31 the two exposed longruns drop privileges: `nats-server` and `busyb
 
 All multi-arch (`linux/amd64`, `linux/arm64`), all SLSA Build Provenance v1 attested by GitHub Actions, all on GHCR. `LATEST.md` carries the live tags.
 
-**Only two are on the active wave**, and one more, `ociger-pg18-pgrdf-console`, is pgRDF with its console and no CKP parts. The pg17 matrix was frozen at the pg18 move — pgRDF and pgCK are pg18-only from pgRDF v0.6.20, so no pg17 artifact exists to pin (tracked in og#9). Frozen images stay published on GHCR but no longer advance.
+**Only two are on the active wave.** The pg17 matrix was frozen at the pg18 move — pgRDF and pgCK are pg18-only from pgRDF v0.6.20, so no pg17 artifact exists to pin (tracked in og#9). Frozen images stay published on GHCR but no longer advance.
 
 | Image | Head | Role |
 |---|---|---|
 | **`ociger-ck-allinone`** | `v0.7.46` | Marketplace-minimal CKP v3.12 runtime — the full stack. **Default for prod.** |
 | `ociger-pg18-pgrdf-pgck-nats-micro` | `v0.2.14` | The **`pg-base`** `ck-allinone` inherits — pg18/trixie + pgRDF + pgCK + NATS, scratch. |
-| **`ociger-pg18-pgrdf-console`** | `v0.1.0` | PostgreSQL 18 + pgRDF + the pgRDF console (UI, `/api`, `/mcp` on `:3303`), already connected, read-only by default. No pgCK, no NATS. [One docker run](#pgrdf-with-its-console-one-docker-run). |
+| `ociger-pg18-pgrdf-console` | `v0.1.0` | **RETIRED** 2026-12-23. pgRDF with its console is now [`ghcr.io/styk-tv/pgrdf`](https://github.com/styk-tv/pgrdf-pkg), with `ghcr.io/styk-tv/pgrdf-core` beside it for the database alone. `v0.1.0` stays published and attested; it gets no further releases. |
 | `ociger-pg17-*` (5 images) | — | **RETIRED** at the pg18 move (og#9). |
 | `ociger-core-pg17-{nats,nats-micro,micro,min}` | — | pg17 cores, no extensions. Not on the wave. |
 | `ociger-pg17-pgrdf-pgck-static-cklib` | `v0.6.7` | as `ck-allinone` but in-tree static server. **Frozen** — needs a coordinated re-cut, not a pin bump. |
 | `ociger-pgck-bench` | `v0.1.1` | **devel/benchmark sibling** (Python/FastAPI). `never-prod=true`; runs *beside* prod, never inside. **Frozen.** |
 
-All non-frozen bundles share **one** set of component pins via [`versions.yaml`](./versions.yaml) (the single source of truth — pgRDF 0.6.41 · pgCK 0.4.112 · cklib 1.6.5); `scripts/check-versions.sh` fails CI if any Dockerfile or `bundle.yaml` disagrees. One declared exception: `ociger-pg18-pgrdf-console` carries pgRDF 0.6.44, because the console needs pgRDF ≥ 0.6.42. That is written in `versions.yaml` under `ahead:`, checked by the same gate, and the entry fails the gate the moment the shared pin reaches it. It also carries the **ontology module digests** the init Adoptions seal — a pin that is compared, not merely carried.
+All non-frozen bundles share **one** set of component pins via [`versions.yaml`](./versions.yaml) (the single source of truth — pgRDF 0.6.41 · pgCK 0.4.112 · cklib 1.6.5); `scripts/check-versions.sh` fails CI if any Dockerfile or `bundle.yaml` disagrees. It also carries the **ontology module digests** the init Adoptions seal — a pin that is compared, not merely carried.
 
 ---
 
@@ -147,14 +147,14 @@ The six edge types (`INHERITS_FROM`, `COPIES_FROM`, `BUILDS`, `SUPERVISES`, `SHI
 
 **What ships and verifies now:**
 - Every `oci:FleetImage` carries a **SLSA Build Provenance v1** attestation. `gh attestation verify oci://<image>:<tag> --repo sporaxis-com/oci-germination` returns exit 0. This proves *the image digest was built by this repo's GitHub Actions from a specific commit* — a **build** attestation.
-- The externally-attested components (`pgRDF`, `pgCK`, `cklib`, and the pgRDF console in `ociger-pg18-pgrdf-console`) each carry their **own** gh-SLSA attestation in their source repos, verifiable by digest (see the tables above). The console is pinned by image digest, and its release workflow verifies that digest's attestation before it builds.
+- The three externally-attested components (`pgRDF`, `pgCK`, `cklib`) each carry their **own** gh-SLSA attestation in their source repos, verifiable by digest (see the tables above).
 - Attestation is **smoke-gated**: an image cannot advance to attestation unless its `SMOKES_BY` gate passes on a fresh volume (`build-bundles.yml`, per-bundle release workflows).
 
 **What is NOT yet proven — named, not hidden:**
 
 | Component | Attestation method | gh-verifiable? |
 |---|---|---|
-| pgRDF · pgCK · cklib · the pgRDF console · our FleetImages | gh-SLSA Build Provenance v1 | ✅ yes |
+| pgRDF · pgCK · cklib · our FleetImages | gh-SLSA Build Provenance v1 | ✅ yes |
 | postgres · busybox · nats | docker-official (registry provenance) | ⚠️ not via `gh attestation` |
 | **s6-overlay** | **none** — `curl`'d tarball, no attestation, no checksum pin | ❌ **no — declared gap** |
 | pgcrypto · in-tree Go tools | inherited / transitive via the image build | ➖ n/a |
@@ -232,73 +232,6 @@ gh attestation verify oci://ghcr.io/sporaxis-com/ociger-ck-allinone:v0.7.46 \
 > `busybox httpd` serves **static files only** — GET/HEAD. It is started with no CGI config, so POST/PUT/DELETE return `501 Not Implemented` by design. All kernel data flows over `/wss`, never HTTP. There is no REST path and no `/ontology` HTTP mount (retracted in v0.7.41 — law confirmation is wire-native).
 
 Browser smoke: open `http://127.0.0.1:18000/` — the landing page opens NATS over WSS and renders **✓ WSS round-trip OK**.
-
----
-
-## pgRDF with its console: one docker run
-
-`ociger-pg18-pgrdf-console` is PostgreSQL 18 with [pgRDF](https://github.com/styk-tv/pgRDF) and the [pgRDF console](https://github.com/styk-tv/pgrdf-web-console) in one container, and nothing else: no pgCK, no NATS. It is a public image for `linux/amd64` and `linux/arm64`; no login is needed to pull it.
-
-```bash
-docker run -d --name pgrdf -p 127.0.0.1:3303:3303 \
-  ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console:v0.1.0
-```
-
-A few seconds later:
-
-| What | Where |
-|---|---|
-| The console: browse graphs, run SPARQL | <http://localhost:3303> |
-| The same database for agents (MCP, streamable HTTP) | `http://localhost:3303/mcp` |
-| Is the database connected? | `curl http://localhost:3303/api/door` answers `"outcome":"result"` |
-
-Add it to an MCP client, for example Claude Code:
-
-```bash
-claude mcp add --transport http pgrdf http://localhost:3303/mcp
-```
-
-**Loading data.** The console in this image only reads, so data goes in through `psql`, which is in the image:
-
-```bash
-docker exec -i pgrdf psql <<'SQL'
-SELECT pgrdf.add_graph('http://example.org/people');
-SELECT pgrdf.parse_turtle($$
-@prefix ex:   <http://example.org/> .
-@prefix foaf: <http://xmlns.com/foaf/0.1/> .
-ex:alice a ex:Engineer ; foaf:name "Alice" ; foaf:knows ex:bob .
-$$, pgrdf.graph_id('http://example.org/people'));
-SQL
-```
-
-Reload the console: the graph is listed with its triples, and `/mcp` answers queries over it. `docker exec -it pgrdf psql` opens an interactive session as the `postgres` superuser.
-
-**Keeping data.** Add `-v pgrdf-data:/var/lib/postgresql/data` to the run command; without a volume the data goes away with the container.
-
-**Who can reach what.**
-
-- **The console has no login, and it can read every table in the database.** It connects as its own role (`pgrdf_mcp__pgrdf`), which holds no write privilege on any pgRDF table — PostgreSQL itself refuses a write, whatever asks for it — but is granted `pg_read_all_data` so it can list every graph. That is why the command above publishes the port on `127.0.0.1` only. Drop the `127.0.0.1:` and anyone who can reach the machine can read the database.
-- The console answers only to host names it was told about: `localhost` and `127.0.0.1` out of the box. To reach it under another name, set `CONSOLE_ALLOWED_HOSTS` and `CONSOLE_PUBLIC_URL` (below). This check stops a web page from reaching the console through your browser; it is not a login.
-- **PostgreSQL is closed to the network until you give it a password.** Inside the container it trusts the caller (that is how the console and `docker exec … psql` connect). From outside, it requires a password, and the `postgres` role has none unless you pass `OCIGER_POSTGRES_PASSWORD` at first start. No password is baked into the image.
-
-**Settings** — all optional:
-
-| Variable | Default | What it does |
-|---|---|---|
-| `CONSOLE_MCP` | `on` | `off` starts with `/mcp` answering `503`; the console itself keeps working. |
-| `CONSOLE_PUBLIC_URL` | `http://localhost:3303` | The address the console shows for `/mcp`. Set it when you map another port or use another host name. |
-| `CONSOLE_ALLOWED_HOSTS` | — | Extra host names the console answers to, e.g. `myhost.lan`. |
-| `OCIGER_POSTGRES_PASSWORD` | — | A password for the `postgres` role, set once when the data directory is first created. Needed only to reach PostgreSQL from outside the container (`-p 5432:5432`). |
-| `OCIGER_PG_HBA_REMOTE` | `scram-sha-256` | How PostgreSQL treats connections from outside the container: `scram-sha-256` (password), `reject`, or `trust`. Any other value stops the container before the database is created. |
-
-Verify what you pulled:
-
-```bash
-gh attestation verify oci://ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console:v0.1.0 \
-  --repo sporaxis-com/oci-germination
-```
-
-What is inside, and how it is checked: the console is added as its own layer, byte for byte as its attested image ships it, beside pgRDF's attested bundle and the official PostgreSQL image. The release workflow builds and tests the image on both architectures, publishes it, compares each published architecture file by file with the image it tested, attests it, and then pulls it with no credentials and tests it again ([`pg18-pgrdf-console-release.yml`](./.github/workflows/pg18-pgrdf-console-release.yml), [`scripts/smoke-pg18-pgrdf-console.sh`](./scripts/smoke-pg18-pgrdf-console.sh)).
 
 ---
 
@@ -403,8 +336,8 @@ CONTRIBUTING.CI.md           tag/release flow
 
 - **No manual GHCR pushes.** Every published image carries a verifiable SLSA Build Provenance v1 attestation from the release workflows. See [`PROVENANCE.md`](./PROVENANCE.md).
 - **`LATEST.md` is auto-rendered** — refreshes only after `gh attestation verify` accepts the digest; manual edits are reverted.
-- **This repo never compiles upstream code.** pg18, pgRDF, pgCK, NATS, CK.Lib.Js, the pgRDF console, s6-overlay, busybox all arrive pre-built; the only binaries built here are the tiny in-tree Go tools.
-- **Prod images are Python-free** and scratch-final. The CKP images are s6-supervised and busybox-served; `ociger-pg18-pgrdf-console` runs two programs under the small in-tree `ociger-supervisor`. `ociger-pgck-bench` is the sole sanctioned Python home and runs as a sibling, never embedded.
+- **This repo never compiles upstream code.** pg18, pgRDF, pgCK, NATS, CK.Lib.Js, s6-overlay, busybox all arrive pre-built; the only binaries built here are the tiny in-tree Go tools.
+- **Prod images are Python-free**, scratch-final, s6-supervised, busybox-served. `ociger-pgck-bench` is the sole sanctioned Python home and runs as a sibling, never embedded.
 - **Every image carries `ck.bundle.role` + `ck.bundle.never-prod` labels** so tooling can refuse a `never-prod=true` image into prod.
 - **Component versions are monotonic and never reused**; every release attempt (shipped or dropped) is recorded in [`CHANGELOG.md`](./CHANGELOG.md), so version gaps are always explained.
 - **Every release runs the local gate first** — `scripts/preflight-local.sh` (drift gate → go tests → base build+smoke → bundle build+smoke → verify-callout → three-state suite) must be green before any tag is pushed, base-first per `scripts/cut-plan.sh`.
