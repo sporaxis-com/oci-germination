@@ -30,15 +30,38 @@ func main() {
 type starter func(p supervisor.Program) (*exec.Cmd, error)
 
 func realStarter(p supervisor.Program) (*exec.Cmd, error) {
-	cmd := exec.Command(p.Path, p.Args...)
+	cmd := commandFor(p, os.Environ())
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = nil
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
 	return cmd, nil
+}
+
+// commandFor builds (does not start) the process for a Program: its own
+// process group, the supervisor's environment plus the program's own entries,
+// and, when the program names a uid, that uid and gid with no supplementary
+// groups. A program with UID 0 runs as the supervisor does.
+func commandFor(p supervisor.Program, environ []string) *exec.Cmd {
+	cmd := exec.Command(p.Path, p.Args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if len(p.Env) > 0 {
+		env := make([]string, 0, len(environ)+len(p.Env))
+		env = append(env, environ...)
+		// Later entries win in exec's environment handling, so the program's
+		// own settings override anything inherited under the same name.
+		env = append(env, p.Env...)
+		cmd.Env = env
+	}
+	if p.UID != 0 {
+		cmd.SysProcAttr.Credential = &syscall.Credential{
+			Uid: uint32(p.UID),
+			Gid: uint32(p.GID),
+		}
+	}
+	return cmd
 }
 
 // run starts every program via the starter, waits for the first to exit

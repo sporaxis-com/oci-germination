@@ -69,6 +69,26 @@ func main() {
 	}
 
 	if _, err := os.Stat(filepath.Join(pgData, "PG_VERSION")); os.IsNotExist(err) {
+		// Settings consulted only at first boot are checked BEFORE initdb. A bad
+		// value found after it would leave an initialised PGDATA behind, and the
+		// next boot (PG_VERSION present) would skip this whole branch and start
+		// a database that was never given its access rules.
+		//
+		// OCIGER_PG_HBA_REMOTE: how clients that are not on the container's own
+		// loopback authenticate (trust | scram-sha-256 | reject). Unset keeps
+		// the historic `trust` every existing bundle was cut with.
+		remoteHBA, err := launcher.RemoteHBALine(os.Getenv("OCIGER_PG_HBA_REMOTE"))
+		if err != nil {
+			log.Fatalf("ociger-pg-launcher: refusing to initialise: %v", err)
+		}
+		// OCIGER_POSTGRES_PASSWORD: a password for the postgres role, set once
+		// at first boot. Never baked into an image; changing it later has no
+		// effect on an initialised volume (ALTER ROLE it yourself).
+		superuserSQL, err := launcher.SuperuserPasswordSQL(os.Getenv("OCIGER_POSTGRES_PASSWORD"))
+		if err != nil {
+			log.Fatalf("ociger-pg-launcher: refusing to initialise: %v", err)
+		}
+
 		runAsPostgres(
 			runUID,
 			runGID,
@@ -89,7 +109,7 @@ func main() {
 		if os.Getenv("OCIGER_CK_PARTICIPANT_HBA") != "" {
 			appendFile(filepath.Join(pgData, "pg_hba.conf"), "host all ck_participant 0.0.0.0/0 scram-sha-256\n")
 		}
-		appendFile(filepath.Join(pgData, "pg_hba.conf"), "host all all all trust\n")
+		appendFile(filepath.Join(pgData, "pg_hba.conf"), remoteHBA)
 		// OCIGER_POSTGRES_CONF_EXTRA: any extra postgresql.conf lines a bundle
 		// wants baked in at first initdb. ck-allinone uses this to set
 		// pgck.nats_url BEFORE postgres starts (pgCK's bgworker only reads
@@ -105,12 +125,13 @@ func main() {
 		// a bundle issue CREATE EXTENSION + similar bootstrap statements without
 		// shipping a postgres client (psql) in the final image. Idempotent by
 		// virtue of the surrounding "PG_VERSION absent → first-boot" gate.
+		sqlStr := ""
 		if sqlFile := os.Getenv("OCIGER_INITDB_SQL_FILE"); sqlFile != "" {
 			sql, err := os.ReadFile(sqlFile)
 			if err != nil {
 				log.Fatalf("OCIGER_INITDB_SQL_FILE %q: %v", sqlFile, err)
 			}
-			sqlStr := string(sql)
+			sqlStr = string(sql)
 			// OCIGER_CK_PARTICIPANT_PASSWORD: when set, append an ALTER ROLE
 			// statement to the bootstrap SQL so ck_participant becomes a login
 			// role with a scram-sha-256 password. Required for the v3.9 Critical
@@ -125,6 +146,16 @@ func main() {
 			} else if os.Getenv("OCIGER_CK_PARTICIPANT_HBA") != "" {
 				log.Println("ociger-pg-launcher: WARNING — OCIGER_CK_PARTICIPANT_HBA set but OCIGER_CK_PARTICIPANT_PASSWORD unset; ck_participant cannot log in until you set it")
 			}
+		}
+		if superuserSQL != "" {
+			// After the bundle's own SQL, so a bootstrap script cannot undo it.
+			if sqlStr != "" && !strings.HasSuffix(sqlStr, "\n") {
+				sqlStr += "\n"
+			}
+			sqlStr += superuserSQL
+			log.Println("ociger-pg-launcher: postgres role configured with the deploy-supplied password")
+		}
+		if sqlStr != "" {
 			// Preload the same libraries in --single as the postmaster does:
 			// pgCK's -nats build registers PGC_POSTMASTER GUCs (pgck.nats_url,
 			// worker_database, oidc_*) in _PG_init, which must run at backend

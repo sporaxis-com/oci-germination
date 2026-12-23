@@ -28,6 +28,8 @@ components:
   pgck:       "0.4.112"        # published 2026-09-04 (styk-tv/pgck v0.4.112) — ships the substrate half of the four-rung digest-validation ladder (the PRE/AT rungs), which cklib 1.6.5 is written against; 0.4.111 before it added the ORPHANED flag to fleet.adoptions (an Adoption whose intoProject names a graphless project — previously reported malformed:false, calling a broken install healthy). Reports, never gates: a seal-time refusal would turn a silent orphan into a hard boot failure on every deployment that names a project. ONTOLOGY BYTE-STABLE: all seven TTLs identical to 0.4.109/0.4.111, re-measured both arches 2026-09-05. gh attestation verify exit 0 both arches.
   pgck_native: "pgck 0.4.112"  # pgck_version() derives from CARGO_PKG_VERSION (RESOLVED in 0.4.15). Self-report == extversion.
   cklib:      "1.6.5"          # published 2026-09-04 (ConceptKernel/CK.Lib.Js v1.6.5) — "the ladder release": the client rung of the digest-validation ladder, DERIVE NEVER TRANSCRIBE, so a wrong digest cannot leave the seat. Built against SPEC.CK-DOOR.v1.6.5 §14 (R-34..R-39) and pgCK PASS-15/16 — paired with pgCK 0.4.112, whose PRE/AT rungs it relies on; do not ship this client against an older substrate. 14 suites, 361 passed / 0 failed, RED-first, and no test in the release types a digest — every one is read off the door in the same run. gh attestation verify exit 0; ck.js self-reports VERSION 1.6.5 (75,619 B, up from 54,229); SAME six-file set as 1.6.1/1.6.3/1.6.4, so the smoke byte-set list is unchanged — re-measured 2026-09-05.
+  pgrdf_console: "0.5.4"       # the pgRDF console (one Rust binary: UI, /api and /mcp), consumed by bundle-pg18-pgrdf-console as its own layer, COPYed from the console's published image. Needs pgRDF >= 0.6.42 (the console states its floor at GET /api/door and the bundle smoke asserts floor.met against the pgRDF version that bundle carries). The smoke compares this value with what the RUNNING console reports and with `pgrdf-console --version`.
+  pgrdf_console_digest: "sha256:fca753b091d8c306510560737b9b81277a5a53c14e01d7771794d609dda0c57d"   # index digest of ghcr.io/styk-tv/pgrdf-console:0.5.4 (linux/amd64 + linux/arm64) — the half of the pin the build uses. gh attestation verify exit 0 on this digest and on both architectures inside it, 2026-12-23, and again on every run of pg18-pgrdf-console-release.yml before it builds.
   nats:       "2.14.2"
   postgres:   "18.7-trixie"    # PINNED TO THE MINOR since pgRDF 0.6.41: the patch level is load-bearing (see pgrdf above). The floating 18-trixie resolved to 18.6 when base v0.2.13 was built and to 18.7 on 2026-11-24 — a pin that moves by itself is consulted by nothing. Both smokes now assert the server's version against this value.
   s6_overlay: "3.2.3.0"
@@ -55,6 +57,15 @@ bases:
   # In-repo base images other bundles derive FROM. These move when their own
   # components bump; keep them at the head their Dockerfiles consume.
   pg18-pgrdf-pgck-nats-micro: "v0.2.14"  # the ck-allinone base (pg18.7/trixie + pgRDF 0.6.41 + pgCK 0.4.112-nats). v0.2.14 = pgRDF 0.6.34 -> 0.6.41 + postgres pinned 18.7-trixie, pgCK unchanged. v0.2.13 = 0.4.112 (digest-ladder PRE/AT rungs; 0.4.111 added the fleet.adoptions orphaned flag; ontology byte-stable vs 0.4.109). v0.2.12 = 0.4.109 ledger-closing wave. v0.2.11 = 0.4.88. v0.2.10 = 0.4.87. v0.2.9 = 0.6.34/0.4.82 (v3.12 FINAL). v0.2.8 = 0.4.81. v0.2.7 = 0.4.79/0.4.80. v0.2.6 = 0.4.78. v0.2.5 = 0.6.33/0.4.77. v0.2.4 = 0.6.32/0.4.76; v0.2.3 never cut.
+
+# Bundles deliberately AHEAD of a canonical component pin, with the exact
+# version each one carries and why. The opposite of `frozen:`, and never a
+# skip: check-versions.sh compares the bundle's Dockerfile and bundle.yaml with
+# the value written HERE. The entry fails that gate the moment the canonical
+# pin reaches it (delete it then), so it cannot outlive its reason.
+ahead:
+  pg18-pgrdf-console:
+    carries_pgrdf: "0.6.44"   # the pgRDF console needs pgRDF >= 0.6.42 (its own stated floor, asserted by the bundle smoke). The two CKP bundles above stay on the canonical pin until their own coordinated re-cut (base first, then ck-allinone), which is a separate release. gh attestation verify exit 0 both arches (pgrdf-bundle:0.6.44-pg18-{amd64,arm64}), consulted again by every run of pg18-pgrdf-console-release.yml.
 
 # Bundles intentionally NOT held to the canonical component pins (and why).
 # check-versions.sh skips drift-failure for these; they still appear in the

@@ -12,7 +12,17 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 val() { grep -E "^[[:space:]]*$1:[[:space:]]" versions.yaml | head -1 | sed -E 's/^[^"]*"([^"]+)".*/\1/'; }
-WANT_PGRDF="$(val pgrdf)"; WANT_PGCK="$(val pgck)"; WANT_CKLIB="$(val cklib)"
+WANT_PGRDF="$(val pgrdf)"; WANT_PGCK="$(val pgck)"; WANT_CKLIB="$(val cklib)"; WANT_CONSOLE="$(val pgrdf_console)"
+# A bundle versions.yaml declares AHEAD of the canonical pgRDF pin carries the
+# value written there (same parser as check-versions.sh's ahead_val).
+ahead_val() {
+  awk -v b="$1" -v k="$2" '
+    /^ahead:/ { f = 1; next }
+    f && /^[a-zA-Z]/ { f = 0 }
+    f && /^  [a-zA-Z0-9]/ { cur = $1; sub(/:.*$/, "", cur); next }
+    f && cur == b && $1 == k ":" { if (match($0, /"[^"]+"/)) print substr($0, RSTART + 1, RLENGTH - 2); exit }
+  ' versions.yaml
+}
 frozen_list=$(awk '/^frozen:/{f=1;next} f&&/^[a-zA-Z]/{f=0} f&&/^  [a-zA-Z]/{gsub(/:.*/,"");gsub(/ /,"");print}' versions.yaml)
 is_frozen() { printf '%s\n' "$frozen_list" | grep -qx "$1"; }
 
@@ -25,9 +35,13 @@ for df in bundles/*/Dockerfile; do
   names+=("$name")
   DEP[$name]=$(grep -oE 'FROM ghcr\.io/sporaxis-com/ociger-[a-z0-9-]+:' "$df" | head -1 | sed -E 's#.*/ociger-([a-z0-9-]+):#\1#')
   c=""
-  grep -q 'pgrdf-bundle:' "$df" && c="$c pgrdf=$WANT_PGRDF"
+  if grep -q 'pgrdf-bundle:' "$df"; then
+    a="$(ahead_val "$name" carries_pgrdf)"
+    if [ -n "$a" ]; then c="$c pgrdf=$a(ahead)"; else c="$c pgrdf=$WANT_PGRDF"; fi
+  fi
   grep -q 'styk-tv/pgck:'  "$df" && c="$c pgck=$WANT_PGCK"
   grep -q 'ck-lib-js:'     "$df" && c="$c cklib=$WANT_CKLIB"
+  grep -q 'pgrdf-console'  "$df" && c="$c console=$WANT_CONSOLE"
   COMPS[$name]="${c# }"
 done
 
@@ -51,7 +65,7 @@ while [ ${#remaining[@]} -gt 0 ]; do
   if [ $progress -eq 0 ]; then echo "WARN: unresolved base(s) among: ${remaining[*]}" >&2; order+=("${remaining[@]}"); break; fi
 done
 
-echo "── cut plan · versions.yaml: pgrdf=$WANT_PGRDF pgck=$WANT_PGCK cklib=$WANT_CKLIB ──"
+echo "── cut plan · versions.yaml: pgrdf=$WANT_PGRDF pgck=$WANT_PGCK cklib=$WANT_CKLIB console=$WANT_CONSOLE ──"
 echo "Cut top-to-bottom; a base publishes before any bundle that FROMs it."
 printf '%-4s %-30s %-26s %-30s %s\n' "ord" "bundle" "FROM in-repo base" "components" "release tag"
 printf '%-4s %-30s %-26s %-30s %s\n' "───" "──────" "─────────────────" "──────────" "───────────"

@@ -53,6 +53,12 @@ BUNDLES = [
         "PostgreSQL 18 (trixie, glibc 2.41) + pgRDF + pgCK (`-nats` build) + NATS (4222) + NATS WSS (9222). Scratch base, both arches built consistently on trixie. The canonical base `ck-allinone` builds `FROM`.",
         "bundles/bundle-pg18-pgrdf-pgck-nats-micro",
     ),
+    (
+        "ociger-pg18-pgrdf-console",
+        "pgRDF with its console — one docker run",
+        "PostgreSQL 18 (trixie) + pgRDF + the pgRDF console, in one container and nothing else: no pgCK, no NATS. `docker run -d -p 127.0.0.1:3303:3303 ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console` gives the console at `http://localhost:3303`, already connected to the database, and the same data for agents at `/mcp` (Model Context Protocol, streamable HTTP). Read-only by default: the console connects as its own role, which holds no write privilege on any pgRDF table. PostgreSQL trusts callers inside the container and requires a password from outside it; none is baked in. The console is added as its own layer, byte for byte as its attested image ships it. Scratch base; a small in-tree supervisor is PID 1, PostgreSQL runs as uid 999 and the console as uid 65532.",
+        "bundles/bundle-pg18-pgrdf-console",
+    ),
 ]
 
 
@@ -93,14 +99,22 @@ def get_latest_tagged_version(owner: str, package: str) -> dict | None:
     Picks the most-recently-created version whose tag set contains at least one
     semver-shaped tag.
     """
-    raw = gh(
-        [
-            "api",
-            f"/orgs/{owner}/packages/container/{package}/versions",
-            "--jq",
-            ".",
-        ]
-    )
+    try:
+        raw = gh(
+            [
+                "api",
+                f"/orgs/{owner}/packages/container/{package}/versions",
+                "--jq",
+                ".",
+            ]
+        )
+    except RuntimeError as e:
+        # A bundle that is in the tree but has never been published has no
+        # package yet: that is "no published release yet", not a render
+        # failure. Any other error still stops the render.
+        if "HTTP 404" in str(e):
+            return None
+        raise
     versions = json.loads(raw)
     for v in versions:
         tags = v.get("metadata", {}).get("container", {}).get("tags", [])
@@ -361,7 +375,7 @@ def main() -> int:
 
 # oci-germination — latest published artifacts
 
-The active **CKP v3.12** wave: the `ociger-ck-allinone` all-in-one and the `ociger-pg18-pgrdf-pgck-nats-micro` base it builds `FROM`. The image ships both the v3.11 and v3.12 FINAL ontology trees; `ckp.boot()` grounds on the v3.12 root, while `init.sql`'s two module Adoptions still cite the v3.11 `wave`/`lexicon` modules (v3.12 ships no `lexicon`). Both PostgreSQL 18 / trixie, multi-arch (`linux/amd64` + `linux/arm64`), anonymous public pull. This file tracks the attested head of each. The retired pg17 + core-pg17 matrix (frozen at the pg18 move — pgRDF/pgCK are pg18-only) stays published on GHCR but is no longer tracked here; see the [Repo packages view](https://github.com/orgs/{owner}/packages?repo_name=oci-germination).
+The active **CKP v3.12** wave: the `ociger-ck-allinone` all-in-one and the `ociger-pg18-pgrdf-pgck-nats-micro` base it builds `FROM`. The image ships both the v3.11 and v3.12 FINAL ontology trees; `ckp.boot()` grounds on the v3.12 root, while `init.sql`'s two module Adoptions still cite the v3.11 `wave`/`lexicon` modules (v3.12 ships no `lexicon`). Beside them, `ociger-pg18-pgrdf-console`: PostgreSQL 18 with pgRDF and the pgRDF console in one container, with no CKP parts. All PostgreSQL 18 / trixie, multi-arch (`linux/amd64` + `linux/arm64`), anonymous public pull. This file tracks the attested head of each. The retired pg17 + core-pg17 matrix (frozen at the pg18 move — pgRDF/pgCK are pg18-only) stays published on GHCR but is no longer tracked here; see the [Repo packages view](https://github.com/orgs/{owner}/packages?repo_name=oci-germination).
 
 > **Policy.** Per [`PROVENANCE.md`](./PROVENANCE.md) Rule 2, only bundle releases that pass `gh attestation verify` for their published digest are advertised here.
 

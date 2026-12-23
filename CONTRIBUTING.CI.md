@@ -9,6 +9,7 @@ Every published GHCR artifact is built and pushed by a GitHub Actions workflow â
 | Bundle | Tag pattern (workflow trigger) | Workflow file | Resulting image |
 |---|---|---|---|
 | `ck-allinone` | `release-ck-allinone-v*` | `build-bundles.yml` | `ghcr.io/sporaxis-com/ociger-ck-allinone:<v>` |
+| `pg18-pgrdf-console` | `pg18-pgrdf-console-v*` (**no `release-` prefix**) | `pg18-pgrdf-console-release.yml` | `ghcr.io/sporaxis-com/ociger-pg18-pgrdf-console:<v>` |
 | `pg17-pgrdf-pgck-static-cklib` | `release-pg17-pgrdf-pgck-static-cklib-v*` | `build-bundles.yml` | `ghcr.io/sporaxis-com/ociger-pg17-pgrdf-pgck-static-cklib:<v>` |
 | `pg17-pgrdf-pgck-nats-micro` (pg_base) | `pg17-pgrdf-pgck-nats-micro-v*` (**no `release-` prefix**) | `pg17-pgrdf-pgck-nats-micro-release.yml` | `ghcr.io/sporaxis-com/ociger-pg17-pgrdf-pgck-nats-micro:<v>` |
 | `pg17-pgrdf-pgck-nats` | `pg17-pgrdf-pgck-nats-v*` | `pg17-pgrdf-pgck-nats-release.yml` | matching GHCR tag |
